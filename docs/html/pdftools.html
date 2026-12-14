@@ -1,0 +1,234 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PDF Combiner & Compressor</title>
+
+<script src="https://cdn.jsdelivr.net/npm/pdf-lib/dist/pdf-lib.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+
+<style>
+body{
+    font-family:Arial,sans-serif;
+    max-width:900px;
+    margin:20px auto;
+    padding:20px;
+}
+h1{
+    color:#0066cc;
+}
+.dropzone{
+    border:3px dashed #888;
+    padding:40px;
+    text-align:center;
+    margin:20px 0;
+    border-radius:10px;
+}
+.dropzone.dragover{
+    background:#eef7ff;
+}
+button{
+    padding:10px 20px;
+    margin:5px;
+    cursor:pointer;
+}
+#files{
+    margin-top:15px;
+}
+.progress{
+    margin-top:15px;
+    color:#0066cc;
+}
+</style>
+</head>
+<body>
+
+<h1>PDF Combiner & Compressor</h1>
+
+<P> Files written in download directory. Compress files one at a time, </P>
+<P> Combined files in alphabetical order saved as 'combined.pdf'</P>
+
+<div class="dropzone" id="dropzone">
+    Drag & Drop PDFs Here<br>
+    or<br><br>
+    <input type="file" id="pdfInput" multiple accept=".pdf">
+</div>
+
+<div id="files"></div>
+
+<button id="combineBtn">Combine PDFs</button>
+<button id="compressBtn">Compress PDF</button>
+
+<div class="progress" id="progress"></div>
+
+<script>
+
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+
+const pdfInput = document.getElementById('pdfInput');
+const dropzone = document.getElementById('dropzone');
+const fileList = document.getElementById('files');
+const progress = document.getElementById('progress');
+
+let files = [];
+
+function refreshList() {
+    fileList.innerHTML =
+        "<strong>Selected Files:</strong><br>" +
+        files.map(f => f.name).join("<br>");
+}
+
+pdfInput.addEventListener('change', e => {
+    files = [...e.target.files];
+    refreshList();
+});
+
+dropzone.addEventListener('dragover', e => {
+    e.preventDefault();
+    dropzone.classList.add('dragover');
+});
+
+dropzone.addEventListener('dragleave', () => {
+    dropzone.classList.remove('dragover');
+});
+
+dropzone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropzone.classList.remove('dragover');
+
+    const dropped = [...e.dataTransfer.files]
+        .filter(f => f.name.toLowerCase().endsWith('.pdf'));
+
+    files = dropped;
+    refreshList();
+});
+
+async function downloadBytes(bytes, filename) {
+    const blob = new Blob([bytes], {type:'application/pdf'});
+    const url = URL.createObjectURL(blob);
+
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+document.getElementById('combineBtn').addEventListener('click', async () => {
+
+    if (!files.length) {
+        alert('Select PDF files first');
+        return;
+    }
+
+    progress.textContent = 'Combining PDFs...';
+
+    const mergedPdf = await PDFLib.PDFDocument.create();
+
+    for (const file of files) {
+        const bytes = await file.arrayBuffer();
+        const pdf = await PDFLib.PDFDocument.load(bytes);
+
+        const pages = await mergedPdf.copyPages(
+            pdf,
+            pdf.getPageIndices()
+        );
+
+        pages.forEach(page => mergedPdf.addPage(page));
+    }
+
+    const mergedBytes = await mergedPdf.save();
+
+    progress.textContent = 'Done';
+
+    downloadBytes(mergedBytes, 'combined.pdf');
+});
+
+document.getElementById('compressBtn').addEventListener('click', async () => {
+
+    if (!files.length) {
+        alert('Select one or more PDFs first');
+        return;
+    }
+
+    progress.textContent = 'Compressing...';
+
+    const outputPdf = await PDFLib.PDFDocument.create();
+
+    for (const file of files) {
+
+        const data = await file.arrayBuffer();
+
+        const pdf = await pdfjsLib.getDocument({
+            data: data
+        }).promise;
+
+        for (let p = 1; p <= pdf.numPages; p++) {
+
+            progress.textContent =
+                `Compressing page ${p} of ${pdf.numPages}`;
+
+            const page = await pdf.getPage(p);
+
+            const viewport = page.getViewport({
+                scale: 1.25
+            });
+
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+
+            canvas.width = viewport.width;
+            canvas.height = viewport.height;
+
+            await page.render({
+                canvasContext: ctx,
+                viewport: viewport
+            }).promise;
+
+            const jpg = canvas.toDataURL(
+                'image/jpeg',
+                0.6
+            );
+
+            const imgBytes = await fetch(jpg)
+                .then(r => r.arrayBuffer());
+
+            const image = await outputPdf.embedJpg(imgBytes);
+
+            const newPage =
+                outputPdf.addPage([
+                    viewport.width,
+                    viewport.height
+                ]);
+
+            newPage.drawImage(image,{
+                x:0,
+                y:0,
+                width:viewport.width,
+                height:viewport.height
+            });
+        }
+    }
+
+    const compressedBytes = await outputPdf.save({
+        useObjectStreams:true
+    });
+
+    progress.textContent = 'Compression complete';
+
+    const originalName =
+    files[0].name.replace(/\.pdf$/i, '');
+
+downloadBytes(
+    compressedBytes,
+    originalName + '_compressed.pdf'
+);
+});
+</script>
+
+</body>
+</html>
