@@ -30,13 +30,32 @@
 	Enter a search term into this box and click on the 
 	down arrow repeatedly to find the hits in the Sprout issue.</P>
 	 
-    <form action="https://www.google.com/search" method="get" target="_blank">
-        <label for="query">Search PDF files on https://archive.thesprout.org.uk/ :</label>
-        <input type="text" name="q" id="query" placeholder="Enter search terms">
-        <input type="hidden" name="sitesearch" value="https://archive.thesprout.org.uk/">
-        <input type="hidden" name="q" value="filetype:pdf">
-        <input type="submit" value="Search">
+    <form action="https://www.google.com/search"
+      method="get"
+      target="_blank"
+      onsubmit="setTimeout(() => this.reset(), 100)">
+
+    <label for="query">
+        Search PDF files on https://archive.thesprout.org.uk/ :
+    </label>
+
+    <input type="text"
+           name="q"
+           id="query"
+           placeholder="Enter search terms">
+
+    <input type="hidden"
+           name="sitesearch"
+           value="archive.thesprout.org.uk">
+
+    <input type="hidden"
+           name="as_filetype"
+           value="pdf">
+
+    <input type="submit" value="Search">
+
     </form>
+	
     <div class="img">
       <img src="./img/jubilee-beacon.png" width="383" height="544" alt=" Jubilee Beacon">
       <div class="desc">Jubilee Beacon alight, June 2022</div>
